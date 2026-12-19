@@ -1,0 +1,91 @@
+name: Publish a verified frozen Pages archive
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Draft release numeric identifier
+        type: string
+        required: true
+      asset_id:
+        description: Encrypted asset numeric identifier
+        type: string
+        required: true
+      encrypted_sha256:
+        description: Expected encrypted archive SHA-256
+        type: string
+        required: true
+      archive_sha256:
+        description: Expected decrypted archive SHA-256
+        type: string
+        required: true
+      expected_main:
+        description: Approved full main commit SHA
+        type: string
+        required: true
+      expected_cname:
+        description: Approved domain, or NONE for fictional test
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: github-pages
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check expected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_MAIN"
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$EXPECTED_MAIN"
+      - name: Download and verify approved draft archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LA_MALICE_RC_KEY: ${{ secrets.LA_MALICE_RC_KEY }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          ENCRYPTED_SHA: ${{ inputs.encrypted_sha256 }}
+          ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
+          EXPECTED_CNAME: ${{ inputs.expected_cname }}
+        run: |
+          python3 scripts/release-candidate/restaurer-brouillon.py \
+            --repo "$GH_REPO" --release "$RELEASE_ID" --asset "$ASSET_ID" \
+            --encrypted-sha256 "$ENCRYPTED_SHA" --sha256 "$ARCHIVE_SHA" \
+            --cname "$EXPECTED_CNAME" --destination "$RUNNER_TEMP/exact-site"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/exact-site
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publication.outputs.page_url }}
+    steps:
+      - name: Recheck expected main before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$EXPECTED_MAIN"
+      - id: publication
+        uses: actions/deploy-pages@v4
