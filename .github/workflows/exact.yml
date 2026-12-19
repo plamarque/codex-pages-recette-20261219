@@ -46,7 +46,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_MAIN: ${{ inputs.expected_main }}
           GH_REPO: ${{ github.repository }}
+          EXPECTED_CNAME: ${{ inputs.expected_cname }}
         run: |
+          if [ "$GH_REPO" = 'la-malice/la-malice.fr' ]; then test "$EXPECTED_CNAME" = 'www.la-malice.fr'; fi
           [[ "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_MAIN"
           test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$EXPECTED_MAIN"
