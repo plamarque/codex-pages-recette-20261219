@@ -85,6 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -101,3 +102,19 @@ jobs:
           test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$EXPECTED_MAIN"
       - id: publication
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/published-artifact
+      - name: Verify the served site against the published artifact
+        env:
+          PAGE_URL: ${{ steps.publication.outputs.page_url }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GH_REPO" = 'la-malice/la-malice.fr' ]; then
+            case "$PAGE_URL" in https://www.la-malice.fr|https://www.la-malice.fr/) ;; *) exit 1 ;; esac
+          fi
+          python3 scripts/release-candidate/verifier-site.py "$RUNNER_TEMP/published-artifact/artifact.tar" "$PAGE_URL"
