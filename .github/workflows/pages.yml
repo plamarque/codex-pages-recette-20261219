@@ -2,6 +2,12 @@ name: Publish a verified frozen Pages archive
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Verify only, or publish after explicit approval
+        type: choice
+        options: [verify, publish]
+        default: verify
+        required: true
       release_id:
         description: Draft release numeric identifier
         type: string
@@ -47,7 +53,9 @@ jobs:
           EXPECTED_MAIN: ${{ inputs.expected_main }}
           GH_REPO: ${{ github.repository }}
           EXPECTED_CNAME: ${{ inputs.expected_cname }}
+          RUN_MODE: ${{ inputs.mode }}
         run: |
+          case "$RUN_MODE" in verify|publish) ;; *) exit 1 ;; esac
           if [ "$GH_REPO" = 'la-malice/la-malice.fr' ]; then test "$EXPECTED_CNAME" = 'www.la-malice.fr'; fi
           [[ "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_MAIN"
@@ -67,10 +75,12 @@ jobs:
             --repo "$GH_REPO" --release "$RELEASE_ID" --asset "$ASSET_ID" \
             --encrypted-sha256 "$ENCRYPTED_SHA" --sha256 "$ARCHIVE_SHA" \
             --cname "$EXPECTED_CNAME" --destination "$RUNNER_TEMP/exact-site"
-      - uses: actions/upload-pages-artifact@v3
+      - if: inputs.mode == 'publish'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/exact-site
   deploy:
+    if: inputs.mode == 'publish'
     needs: prepare
     runs-on: ubuntu-latest
     permissions:
