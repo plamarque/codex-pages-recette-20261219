@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 import paquet
 
@@ -42,13 +43,14 @@ def prepare(repo, release, asset, encrypted_sha, sha, destination, expected_cnam
         if hashlib.sha256(encrypted.read_bytes()).hexdigest()!=encrypted_sha: raise ValueError('Archive téléchargée altérée')
         actual=paquet.crypt_file(encrypted,archive,password,decrypt=True)
         if actual!=sha: raise ValueError('Empreinte du paquet déchiffré différente')
-        info=pages.prepare(archive,sha,destination,publication=True)
-        cname=destination/'CNAME'
-        if expected_cname == 'NONE':
-            if cname.exists(): raise ValueError('CNAME interdit dans cette recette')
-        elif not re.fullmatch(r'[A-Za-z0-9.-]+',expected_cname) or not cname.is_file() or cname.read_text().strip()!=expected_cname:
-            raise ValueError('CNAME différent de la destination approuvée')
-        return info
+        manifest=paquet.verify_archive(archive,sha)
+        with zipfile.ZipFile(archive) as z:
+            if expected_cname == 'NONE':
+                if 'CNAME' in manifest['files']: raise ValueError('CNAME interdit dans cette recette')
+            elif (not re.fullmatch(r'[A-Za-z0-9.-]+',expected_cname) or 'CNAME' not in manifest['files']
+                  or z.read('CNAME').decode('utf-8').strip()!=expected_cname):
+                raise ValueError('CNAME différent de la destination approuvée')
+        return pages.prepare(archive,sha,destination,publication=True)
 
 
 def main():
