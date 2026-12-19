@@ -1,0 +1,47 @@
+name: Pages rehearsal from frozen fictional archive
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Frozen fixture or controlled failure
+        required: true
+        type: choice
+        options: [v1, v2, fail]
+permissions:
+  contents: read
+concurrency:
+  group: fictional-pages-rehearsal
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract frozen archive without rebuilding
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          case "$SCENARIO" in
+            v1) fixture=v1; sha=fa6bdebb856f47e6e07aa74e0c9d238a72968f9421ebccbe5d522db147796b11 ;;
+            v2|fail) fixture=v2; sha=a5cf0fa8cd11b9f67f898acdadb30a1606cfbab3e4e288827be3a2da7fb253a6 ;;
+            *) exit 1 ;;
+          esac
+          python3 scripts/preparer-pages.py "archives/$fixture.zip" "$RUNNER_TEMP/exact-site" --sha256 "$sha"
+      - name: Controlled failure after extraction
+        if: inputs.scenario == 'fail'
+        run: exit 1
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/exact-site
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
