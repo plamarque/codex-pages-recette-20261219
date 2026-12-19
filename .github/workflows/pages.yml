@@ -43,6 +43,7 @@ jobs:
     environment: github-pages
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +61,14 @@ jobs:
           [[ "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_MAIN"
           test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$EXPECTED_MAIN"
+      - name: Refuse reused deployment reference
+        if: inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 scripts/release-candidate/verifier-reference-pages.py \
+            --repo "$GH_REPO" --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
       - name: Download and verify approved draft archive
         env:
           GH_TOKEN: ${{ github.token }}
